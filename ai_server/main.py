@@ -219,7 +219,6 @@ class SpeechTherapySession:
         self.start_time = time.time()
         self.attempts = 0
         self.hits = 0
-        self.consecutive_failures = 0
 
     def process_input(self, transcript):
         """
@@ -234,7 +233,6 @@ class SpeechTherapySession:
         self.attempts += 1
         if is_correct:
             self.hits += 1
-            self.consecutive_failures = 0
             reaction_time = time.time() - self.start_time
             
             # ADAPTIVE UPDATE
@@ -257,33 +255,6 @@ class SpeechTherapySession:
                 "level": self.level
             }
         else:
-            self.consecutive_failures += 1
-            
-            # If failed 3 times in a row, switch word and maybe lower difficulty
-            if self.consecutive_failures >= 3:
-                # Log as a failed session (low accuracy) to trigger adaptive logic
-                adaptive_ai.add_session(
-                    reaction_time=10.0, # Slow reaction penalty
-                    accuracy=0.0, # Failed
-                    errors=3,
-                    attempts=3,
-                    level=self.level
-                )
-                
-                # Get next word (Adaptive Logic will likely lower level)
-                old_word = self.current_word
-                self.current_word, self.level = adaptive_ai.get_next_word(self.level)
-                self.start_time = time.time()
-                self.consecutive_failures = 0
-                
-                return {
-                    "is_correct": False,
-                    "feedback": f"Let's try a different word! Say '{self.current_word}'",
-                    "next_word": self.current_word,
-                    "level": self.level,
-                    "skipped": True
-                }
-
             # If wrong, user tries again or we hint?
             # For adaptive flow, if they fail multiple times, we might want to switch.
             # Here we just give feedback.
@@ -293,44 +264,6 @@ class SpeechTherapySession:
                 "next_word": self.current_word,
                 "level": self.level
             }
-
-    def process_timeout(self):
-        """
-        Handle word timeout (skip word).
-        """
-        self.consecutive_failures += 1
-        
-        # Log as a failed/timeout session
-        adaptive_ai.add_session(
-            reaction_time=15.0, # Max penalty
-            accuracy=0.0,
-            errors=1,
-            attempts=1,
-            level=self.level
-        )
-        
-        # Always change word on timeout
-        old_word = self.current_word
-        
-        # Ensure new word (retry a few times if same word picked)
-        for _ in range(5):
-            self.current_word, self.level = adaptive_ai.get_next_word(self.level)
-            if self.current_word != old_word:
-                break
-                
-        self.start_time = time.time()
-        
-        # Reset consecutive failures if we want to give them a fresh start with new word
-        # Or keep it to lower level eventually? 
-        # Let's keep consecutive failures incrementing so if they timeout multiple times, level drops.
-        
-        return {
-            "is_correct": False,
-            "feedback": f"Time's up! Let's try '{self.current_word}'",
-            "next_word": self.current_word,
-            "level": self.level,
-            "skipped": True
-        }
 
 @app.websocket("/ws/speech")
 async def speech_websocket_endpoint(websocket: WebSocket):
@@ -347,15 +280,12 @@ async def speech_websocket_endpoint(websocket: WebSocket):
     try:
         while True:
             data = await websocket.receive_text()
-            # Expecting JSON: {"transcript": "apple"} or {"type": "timeout"}
+            # Expecting JSON: {"transcript": "apple"}
             try:
                 msg = json.loads(data)
+                transcript = msg.get("transcript", "")
                 
-                if msg.get("type") == "timeout":
-                    result = session.process_timeout()
-                else:
-                    transcript = msg.get("transcript", "")
-                    result = session.process_input(transcript)
+                result = session.process_input(transcript)
                 
                 await websocket.send_text(json.dumps({
                     "type": "result",

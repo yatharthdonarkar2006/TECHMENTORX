@@ -16,30 +16,6 @@ const SpeechTherapy = () => {
   const [message, setMessage] = useState("Hi! I'm Buddy. Let's play a word game!");
   const [score, setScore] = useState(0);
   const [feedback, setFeedback] = useState(null);
-  const [timeLeft, setTimeLeft] = useState(30); // 30 seconds per word
-
-  // Timer Effect
-  useEffect(() => {
-    if (timeLeft <= 0) {
-        // Timeout triggered - Request skip
-        if (ws.current && ws.current.readyState === WebSocket.OPEN) {
-             console.log("Timer expired, requesting skip...");
-             ws.current.send(JSON.stringify({ type: "timeout" }));
-        }
-        return;
-    }
-
-    const timer = setInterval(() => {
-        setTimeLeft(prev => prev - 1);
-    }, 1000);
-
-    return () => clearInterval(timer);
-  }, [timeLeft]);
-
-  // Reset timer when word changes
-  useEffect(() => {
-      setTimeLeft(30);
-  }, [currentWord]);
 
   // WebSocket Connection
   useEffect(() => {
@@ -70,14 +46,12 @@ const SpeechTherapy = () => {
                 speak(`Now, say ${data.next_word}`);
             }, 1500);
         } else {
-             // If skipped/changed due to failures
-             if (data.skipped) {
-                setTimeout(() => {
-                    setCurrentWord({ word: data.next_word, hint: "Let's try this one!" });
-                    setLevel(data.level);
-                    speak(`Let's try a different word. Say ${data.next_word}`);
-                }, 1500);
-             }
+             // If incorrect, maybe we keep the same word or let them try again
+             // The backend logic currently returns "next_word" which is the SAME word if incorrect? 
+             // Let's check backend logic: "next_word": self.current_word (lines 264 in main.py)
+             // So yes, we just update state, but word stays same if we want retry.
+             // Actually backend logic lines 248 updates current_word ONLY IF CORRECT.
+             // If incorrect, lines 264 returns SAME word.
         }
       }
     };
@@ -312,17 +286,6 @@ const SpeechTherapy = () => {
                 <p className="text-gray-500 uppercase text-xs font-bold tracking-wider">Say the word</p>
                 <h2 className="text-4xl font-black text-gray-800 tracking-tight">{currentWord.word}</h2>
                 <p className="text-sky-600 font-medium">{currentWord.hint}</p>
-                
-                {/* Timer Bar */}
-                <div className="w-full max-w-[200px] h-2 bg-gray-200 rounded-full mt-2 mx-auto overflow-hidden">
-                    <motion.div 
-                        initial={{ width: "100%" }}
-                        animate={{ width: `${(timeLeft / 30) * 100}%` }}
-                        transition={{ duration: 1, ease: "linear" }}
-                        className={`h-full ${timeLeft < 10 ? 'bg-red-500' : 'bg-green-500'}`}
-                    />
-                </div>
-                <p className="text-xs text-gray-400 mt-1">{timeLeft}s remaining</p>
             </div>
             
             <div className="flex items-center gap-6">
