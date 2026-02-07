@@ -40,8 +40,10 @@ const LandingPage = () => {
             variants={containerVariants}
             className="mt-12"
           >
-            <motion.h1 variants={itemVariants} className="text-4xl md:text-6xl font-extrabold text-gray-900 tracking-tight mb-6">
-              Recover Smarter, <span className="text-blue-600">From Home</span>
+            <motion.h1 variants={itemVariants} className="text-4xl md:text-6xl font-extrabold tracking-tight mb-6 leading-tight">
+              <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 via-blue-900 to-black">
+                AI-Driven Neuroplasticity-Based Speech & Therapy Platform for Children
+              </span>
             </motion.h1>
             <motion.p variants={itemVariants} className="mt-4 text-xl text-gray-600 max-w-2xl mx-auto mb-10">
               Gamified rehab exercises with tele-physio guidance. Experience the future of rehabilitation with AI-powered tracking and personalized care.
